@@ -17,12 +17,16 @@ switch($display) {
 
         //Get route name
         if(!empty($extdisplay)) {
-					$sql = "SELECT name FROM outbound_routes WHERE `route_id` = '".$db->escapeSimple($extdisplay)."'";
-					$name = sql($sql,'getOne');
+					$sql = "SELECT name FROM outbound_routes WHERE `route_id` = ?";
+					$sth = $db->prepare($sql);
+					$sth->execute([$extdisplay]);
+					$name = $sth->fetchColumn();
 					if(isset($name) && !empty($name)) {
 							//Get all dial patterns for this route
-							$sql = "SELECT prepend_digits, match_pattern_prefix, match_pattern_pass, match_cid  FROM outbound_route_patterns WHERE `route_id` = '".$db->escapeSimple($extdisplay)."'";
-							$csvdata = sql($sql,'getAll');
+							$sql = "SELECT prepend_digits, match_pattern_prefix, match_pattern_pass, match_cid  FROM outbound_route_patterns WHERE `route_id` = ?";
+							$sth = $db->prepare($sql);
+							$sth->execute([$extdisplay]);
+							$csvdata = $sth->fetchAll(PDO::FETCH_ASSOC);
 					}
 				} else {
 					$csvdata = array();
@@ -35,12 +39,16 @@ switch($display) {
 
 				if(!empty($extdisplay)) {
 	        //Get trunk name
-	        $sql = "SELECT name FROM trunks WHERE `trunkid` = '".$db->escapeSimple($extdisplay)."'";
-	        $name = sql($sql,'getOne');
+			$sql = "SELECT name FROM trunks WHERE `trunkid` = ?";
+			$sth = $db->prepare($sql);
+			$sth->execute([$extdisplay]);
+			$name = $sth->fetchColumn();
 	        if(isset($name) && !empty($name)) {
 	            //Get all dial patterns for this trunk
-	            $sql = "SELECT prepend_digits, match_pattern_prefix, match_pattern_pass  FROM trunk_dialpatterns WHERE `trunkid` = '".$db->escapeSimple($extdisplay)."'";
-	            $csvdata = sql($sql,'getAll');
+	        $sql = "SELECT prepend_digits, match_pattern_prefix, match_pattern_pass  FROM trunk_dialpatterns WHERE `trunkid` = ?";
+			$sth = $db->prepare($sql);
+			$sth->execute([$extdisplay]);
+			$csvdata = $sth->fetchAll(PDO::FETCH_ASSOC);
 	        }
 				} else {
 					$csvdata = array();

@@ -397,8 +397,9 @@ class core_conf {
 			$usedAccounts[] = $account;
 			$id = $result['id'];
 
-			$sql = "SELECT tech.keyword,tech.data from $table_name tech LEFT OUTER JOIN trunks on (tech.id = CONCAT('tr-peer-',trunks.trunkid) OR tech.id = CONCAT('tr-user-',trunks.trunkid)) where tech.id='$id' and tech.keyword <> 'account' and (trunks.disabled = 'off' OR trunks.disabled IS NULL) order by flags, keyword DESC";
-			$results2_pre = $db->getAll($sql, DB_FETCHMODE_ASSOC);
+			$sql = "SELECT tech.keyword,tech.data from $table_name tech LEFT OUTER JOIN trunks on (tech.id = CONCAT('tr-peer-',trunks.trunkid) OR tech.id = CONCAT('tr-user-',trunks.trunkid)) where tech.id=? and tech.keyword <> 'account' and (trunks.disabled = 'off' OR trunks.disabled IS NULL) order by flags, keyword DESC";
+			$params = [$id];
+			$results2_pre = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 			if(DB::IsError($results2_pre)) {
 				die($results2->getMessage());
 			}
@@ -643,17 +644,16 @@ class core_conf {
 		if(DB::IsError($results)) {
 			die($results->getMessage());
 		}
-
 		foreach ($results as $result) {
 			$account = $result['data'];
 			$id = $result['id'];
 			$output .= "[$account]\n";
-			$sql = "SELECT tech.keyword,tech.data from $table_name tech LEFT OUTER JOIN trunks on (tech.id = CONCAT('tr-peer-',trunks.trunkid) OR tech.id = CONCAT('tr-user-',trunks.trunkid)) where tech.id='$id' and tech.keyword <> 'account' and (trunks.disabled = 'off' OR trunks.disabled IS NULL) order by flags, keyword DESC";
-			$results2_pre = $db->getAll($sql, DB_FETCHMODE_ASSOC);
+			$sql = "SELECT tech.keyword,tech.data from $table_name tech LEFT OUTER JOIN trunks on (tech.id = CONCAT('tr-peer-',trunks.trunkid) OR tech.id = CONCAT('tr-user-',trunks.trunkid)) where tech.id=? and tech.keyword <> 'account' and (trunks.disabled = 'off' OR trunks.disabled IS NULL) order by flags, keyword DESC";
+			$params = [$id];
+			$results2_pre = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 			if(DB::IsError($results2_pre)) {
 				die($results2_pre->getMessage());
 			}
-
 			// Move all 'disallow=all' and 'deny=' to the top to avoid errors
 			//
 			$results2 = array();
@@ -797,9 +797,9 @@ class core_conf {
 			$id = $result['id'];
 			$output .= ";;;;;;[$account]\n";
 
-			$sql = "SELECT tech.keyword,tech.data from $table_name tech LEFT OUTER JOIN trunks on (tech.id = CONCAT('tr-peer-',trunks.trunkid) OR tech.id = CONCAT('tr-user-',trunks.trunkid)) where tech.keyword <> 'account' and tech.id = $id and (trunks.disabled = 'off' OR trunks.disabled IS NULL)";
-
-			$results2 = $db->getAll($sql, DB_FETCHMODE_ASSOC);
+			$sql = "SELECT tech.keyword,tech.data from $table_name tech LEFT OUTER JOIN trunks on (tech.id = CONCAT('tr-peer-',trunks.trunkid) OR tech.id = CONCAT('tr-user-',trunks.trunkid)) where tech.keyword <> 'account' and tech.id = ? and (trunks.disabled = 'off' OR trunks.disabled IS NULL)";
+			$params = [$id];
+			$results2 = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 			if(DB::IsError($results2)) {
 				die($results2->getMessage());
 			}
@@ -3942,12 +3942,12 @@ function core_do_get_config($engine) {
 
 function core_ampusers_del($username) {
 	global $db;
-	$username = $db->escapeSimple($username);
-	$sqlSel = "SELECT email as email FROM ampusers WHERE username = '".$username."'";
-	$result = sql($sqlSel,"getRow");
-	$sql = "DELETE FROM ampusers WHERE username = '".$username."'";
-	sql($sql,"query");
-	return $result[0];
+	$sql = "SELECT email as email FROM ampusers WHERE username = ?";
+	$result = $db->getRow($sql, [$username], DB_FETCHMODE_ASSOC);
+	$sql = "DELETE FROM ampusers WHERE username = ?";
+	$sth = $db->prepare($sql);
+	$sth->execute([$username]);
+	return $result['email'];
 }
 
 function core_ampusers_list() {
@@ -3999,8 +3999,9 @@ function core_did_add($incoming,$target=false){
 //get the existing devices
 function core_devices_list($tech="all",$detail=false,$get_all=false) {
 	static $extens;
+	global $db;
 	static $last_tech, $last_detail, $last_get_all;
-
+	$params = [];
 	if (isset($extens) && $tech == $last_tech && $detail === $last_detail && $get_all === $last_get_all) {
 		return $extens;
 	}
@@ -4019,14 +4020,14 @@ function core_devices_list($tech="all",$detail=false,$get_all=false) {
 		case "ZAP":
 		case "DAHDI":
 		case 'CUSTOM':
-			$sql .= " WHERE tech = '".strtolower($tech)."'";
+			$sql .= " WHERE tech = ?";
+			$params[] = strtolower($tech);
 			break;
 		case "ALL":
 		default:
 	}
 	$sql .= ' ORDER BY id';
-	$results = sql($sql,"getAll",DB_FETCHMODE_ASSOC);
-
+	$results = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 	$extens = array();
 	foreach ($results as $result) {
 		if ($get_all || checkRange($result['id'])) {
@@ -4120,7 +4121,9 @@ function core_users2astdb(){
 
 function core_hint_get($account){
 	global $astman;
+	global $db;
 	static $hintCache;
+	$params=[];
 
 	if (isset($hintCache[$account])) {
 		return $hintCache[$account];
@@ -4134,11 +4137,14 @@ function core_hint_get($account){
 	if ($astman) {
 		$device=$astman->database_get("AMPUSER",$account."/device");
 		$device_arr = explode('&',$device);
-		$sql = "SELECT dial, hint_override from devices where id in ('".implode("','",$device_arr)."')";
+		$ph = implode(',', array_fill(0, count($device_arr), '?'));
+		$sql = "SELECT dial, hint_override from devices where id in ($ph)";
+		$params = $device_arr;
 	} else {
-		$sql = "SELECT dial, hint_override from devices where user = '{$account}'";
+		$sql = "SELECT dial, hint_override from devices where user = ?";
+		$params[] = $account;
 	}
-	$results = sql($sql,"getAll",DB_FETCHMODE_ASSOC);
+	$results = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 
 	//create an array of strings
 	if (is_array($results)){
@@ -4174,17 +4180,21 @@ function core_hint_get($account){
 
 function core_check_extensions($exten=true) {
 	global $amp_conf;
+	global $db;
 
 	$extenlist = array();
+	$params = [];
 	if (is_array($exten) && empty($exten)) {
 		return $extenlist;
 	}
 	$sql = "SELECT extension, name FROM users ";
 	if (is_array($exten)) {
-		$sql .= "WHERE extension in ('".implode("','",$exten)."')";
+		$ph = implode(',', array_fill(0, count($exten), '?'));
+		$sql .= "WHERE extension in ($ph)";
+		$params = array_values($exten);
 	}
 	$sql .= " ORDER BY CAST(extension AS UNSIGNED)";
-	$results = sql($sql,"getAll",DB_FETCHMODE_ASSOC);
+	$results = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 
 	$display = ($amp_conf['AMPEXTENSIONS'] == "deviceanduser")?'users':'extensions';
 	foreach ($results as $result) {
@@ -4199,20 +4209,21 @@ function core_check_extensions($exten=true) {
 function core_check_destinations($dest=true) {
 	global $active_modules;
 	global $amp_conf;
-
+	global $db;
+	$params = [];
 	$destlist = array();
 	if (is_array($dest) && empty($dest)) {
 		return $destlist;
 	}
 	// Check Inbound Routes
-	//
 	$sql = "SELECT extension, cidnum, description, destination FROM incoming ";
 	if ($dest !== true) {
-		$sql .= "WHERE destination in ('".implode("','",$dest)."')";
+		$ph = implode(',', array_fill(0, count($dest), '?'));
+		$sql .= "WHERE destination in ($ph)";
+		$params = array_values($dest);
 	}
 	$sql .= "ORDER BY extension, cidnum";
-	$results = sql($sql,"getAll",DB_FETCHMODE_ASSOC);
-
+	$results = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 	//$type = isset($active_modules['announcement']['type'])?$active_modules['announcement']['type']:'setup';
 
 	foreach ($results as $result) {
@@ -4238,9 +4249,11 @@ function core_check_destinations($dest=true) {
 	//
 	$sql = "SELECT extension, name, busy_dest, noanswer_dest, chanunavail_dest FROM users ";
 	if ($dest !== true) {
-		$sql .= "WHERE (busy_dest in ('".implode("','",$dest)."')) OR (noanswer_dest in ('".implode("','",$dest)."')) OR (chanunavail_dest in ('".implode("','",$dest)."'))";
+		$ph = implode(',', array_fill(0, count($dest), '?'));
+		$sql .= "WHERE (busy_dest in ($ph)) OR (noanswer_dest in ($ph)) OR (chanunavail_dest in ($ph))";
+		$params = array_merge($dest, $dest, $dest);
 	}
-	$results = sql($sql,"getAll",DB_FETCHMODE_ASSOC);
+	$results = $db->getAll($sql, $params, DB_FETCHMODE_ASSOC);
 
 	$display = ($amp_conf['AMPEXTENSIONS'] == "deviceanduser")?'users':'extensions';
 	$label   = ($amp_conf['AMPEXTENSIONS'] == "deviceanduser")?'User':'Exten';
@@ -4278,17 +4291,18 @@ function core_check_destinations($dest=true) {
 }
 
 function core_change_destination($old_dest, $new_dest) {
-	$sql = 'UPDATE users SET noanswer_dest = "' . $new_dest . '" WHERE noanswer_dest = "' . $old_dest . '"';
-	sql($sql, "query");
+	global $db;
+	$sth = $db->prepare('UPDATE users SET noanswer_dest = ? WHERE noanswer_dest = ?');
+	$sth->execute([$new_dest, $old_dest]);
 
-	$sql = 'UPDATE users SET busy_dest = "' . $new_dest . '" WHERE busy_dest = "' . $old_dest . '"';
-	sql($sql, "query");
+	$sth = $db->prepare('UPDATE users SET busy_dest = ? WHERE busy_dest = ?');
+	$sth->execute([$new_dest, $old_dest]);
 
-	$sql = 'UPDATE users SET chanunavail_dest = "' . $new_dest . '" WHERE chanunavail_dest = "' . $old_dest . '"';
-	sql($sql, "query");
+	$sth = $db->prepare('UPDATE users SET chanunavail_dest = ? WHERE chanunavail_dest = ?');
+	$sth->execute([$new_dest, $old_dest]);
 
-	$sql = 'UPDATE incoming SET destination = "' . $new_dest . '" WHERE destination = "' . $old_dest . '"';
-	sql($sql, "query");
+	$sth = $db->prepare('UPDATE incoming SET destination = ? WHERE destination = ?');
+	$sth->execute([$new_dest, $old_dest]);
 }
 
 
@@ -4629,9 +4643,9 @@ function core_routing_formatpattern($pattern) {
 of specific groups
 */
 function core_timegroups_usage($group_id) {
-
-	$group_id = q($group_id);
-	$results = sql("SELECT route_id, name FROM outbound_routes WHERE time_group_id = $group_id","getAll",DB_FETCHMODE_ASSOC);
+	global $db;
+	$sql = "SELECT route_id, name FROM outbound_routes WHERE time_group_id = ?";
+	$results = $db->getAll($sql, [$group_id], DB_FETCHMODE_ASSOC);
 	if (empty($results)) {
 		return array();
 	} else {
@@ -4654,11 +4668,8 @@ function core_timegroups_usage($group_id) {
 function core_getAmpUser($username) {
 	global $db;
 
-	$sql = "SELECT username, password_sha1, extension_low, extension_high, deptname, sections FROM ampusers WHERE username = '".$db->escapeSimple($username)."'";
-	$results = $db->getAll($sql);
-	if(DB::IsError($results)) {
-	   die_freepbx($sql."<br>\n".$results->getMessage());
-	}
+	$sql = "SELECT username, password_sha1, extension_low, extension_high, deptname, sections FROM ampusers WHERE username = ?";
+	$results = $db->getAll($sql, [$username]);
 
 	if (count($results) > 0) {
 		$user = array();
@@ -4682,9 +4693,8 @@ function core_indications_get($zone=false) {
 	if ($zone === false) {
 		return sql($sql.$orderby, 'getAll', DB_FETCHMODE_ASSOC);
 	} else {
-		$z = $db->escapeSimple($zone);
-		$sql .= ' ' . "WHERE `iso` = '$z'";
-		return sql($sql.$orderby, 'getRow', DB_FETCHMODE_ASSOC);
+		$sql .= ' ' . "WHERE `iso` = ?";
+		return $db->getRow($sql.$orderby, [$zone], DB_FETCHMODE_ASSOC);
 	}
 }
 
