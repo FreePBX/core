@@ -2953,12 +2953,12 @@ class Core extends FreePBX_Helpers implements BMO  {
 				$confitem[$key]=$value;
 			}
 		}
-		$sth = $this->database->prepare("REPLACE INTO $table (id, keyword, data, flags) values ('$trunknum',?,?,?)");
+		$sth = $this->database->prepare("REPLACE INTO $table (id, keyword, data, flags) values (?,?,?,?)");
 		// rember 1=disabled so we start at 2 (1 + the first 1)
 		$seq = 1;
 		foreach($confitem as $k=>$v) {
 			$seq = ($disable_flag == 1) ? 1 : $seq+1;
-			$sth->execute(array($k,$v,$seq));
+			$sth->execute(array($trunknum,$k,$v,$seq));
 		}
 
 	}
@@ -4558,12 +4558,12 @@ class Core extends FreePBX_Helpers implements BMO  {
 
 	public function getencryptionval($ext, $tech) {
 		if ($tech == 'pjsip' ) {
-			$sql = "SELECT * FROM sip WHERE id ='$ext' AND keyword='encryption'";
+			$sql = "SELECT * FROM sip WHERE id =? AND keyword='encryption'";
 		} else {
-			$sql = "SELECT * FROM sip WHERE id ='$ext' AND keyword='media_encryption'";
+			$sql = "SELECT * FROM sip WHERE id =? AND keyword='media_encryption'";
 		}
 		$stmt = $this->database->prepare($sql);
-		$stmt->execute();
+		$stmt->execute([$ext]);
 		$result = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 		return $result;
 	}
@@ -4679,18 +4679,18 @@ class Core extends FreePBX_Helpers implements BMO  {
 		foreach($extensions as $exten) {
 			try {
 				//delete from users table
-				$sthuser = $this->FreePBX->Database->prepare("DELETE FROM users WHERE `extension`= ".$exten['id']);
-				$sthuser->execute();
+				$sthuser = $this->FreePBX->Database->prepare("DELETE FROM users WHERE `extension`= ?");
+				$sthuser->execute([$exten['id']]);
 				//delete from sip table
-				$sthsip = $this->FreePBX->Database->prepare("DELETE FROM ".$exten['tech']." WHERE `id`= ".$exten['id']);
-				$sthsip->execute();
+				$sthsip = $this->FreePBX->Database->prepare("DELETE FROM ".$exten['tech']." WHERE `id`= ?");
+				$sthsip->execute([$exten['id']]);
 				//unlink from userman_users table
-				$sthuserman = $this->FreePBX->Database->prepare("UPDATE userman_users SET default_extension = '' WHERE `username`= ".$exten['id']);
-				$sthuserman->execute();
+				$sthuserman = $this->FreePBX->Database->prepare("UPDATE userman_users SET default_extension = '' WHERE `username`= ?");
+				$sthuserman->execute([$exten['id']]);
 
 				//delete from devices table
-				$sthd = $this->FreePBX->Database->prepare("DELETE FROM devices WHERE `id`= ".$exten['id']);
-				$sthd->execute();
+				$sthd = $this->FreePBX->Database->prepare("DELETE FROM devices WHERE `id`= ?");
+				$sthd->execute([$exten['id']]);
 			} catch(Exception $e) {
 				dbug($e->getMessage());
 			}
@@ -4762,8 +4762,8 @@ class Core extends FreePBX_Helpers implements BMO  {
 			foreach($sipTrunks as $rowData) {
 				if(!empty($output))	$output->writeln(_("Convert the sip trunks to pjsip (Trunk name : ".($rowData['name'] ?? '').")"));
 				$trunkid = $rowData['trunkid'] ?? 0;
-				$sth = $this->database->prepare("SELECT * FROM sip where `id` = 'tr-peer-".$trunkid."' or `id` = 'tr-reg-".$trunkid."' or `id` = 'tr-user-".$trunkid."'");
-				$sth->execute();
+				$sth = $this->database->prepare("SELECT * FROM sip WHERE `id` = ? OR `id` = ? OR `id` = ?");
+				$sth->execute(['tr-peer-'.$trunkid, 'tr-reg-'.$trunkid, 'tr-user-'.$trunkid]);
 				$res = $sth->fetchAll(\PDO::FETCH_ASSOC);
 				$result = [];
 				$result['sip_server_port'] = 5060;
@@ -4805,9 +4805,11 @@ class Core extends FreePBX_Helpers implements BMO  {
 				$sql = "UPDATE trunks SET tech = 'pjsip' WHERE trunkid = ?";
 				$ob = $this->database->prepare($sql);
 				$ret = $ob->execute(array($trunkid));
-				$this->database->query("Delete from sip where `id` ='tr-peer-".$trunkid."'");
-				$this->database->query("Delete from sip where `id` ='tr-reg-".$trunkid."'");
-				$this->database->query("Delete from sip where `id` ='tr-user-".$trunkid."'");
+				$del = $this->database->prepare("DELETE FROM sip WHERE `id` = ?");
+				$del->execute(['tr-peer-'.$trunkid]);
+				$del->execute(['tr-reg-'.$trunkid]);
+				$del->execute(['tr-user-'.$trunkid]);
+
 				$this->setConfig("converted_SIP",json_encode($res), $trunkid);
 			}
 			if(!empty($output)) $output->writeln(_("Trunk converted successfully!"));
@@ -4823,10 +4825,12 @@ class Core extends FreePBX_Helpers implements BMO  {
 			foreach($sipTrunks as $rowData) {
 				try {
 					$trunkid = $rowData['trunkid'] ?? 0;
-					$this->database->query("Delete from sip where `id` ='tr-peer-".$trunkid."'");
-					$this->database->query("Delete from sip where `id` ='tr-reg-".$trunkid."'");
-					$this->database->query("Delete from sip where `id` ='tr-user-".$trunkid."'");
-					$this->database->query("Delete from trunks where `trunkid` ='".$trunkid."'");
+					$sth = $this->database->prepare("DELETE FROM sip WHERE `id` = ?");
+					$sth->execute(['tr-peer-'.$trunkid]);
+					$sth->execute(['tr-reg-'.$trunkid]);
+					$sth->execute(['tr-user-'.$trunkid]);
+					$sth = $this->database->prepare("DELETE FROM trunks WHERE `trunkid` = ?");
+					$sth->execute([$trunkid]);
 				} catch(\Exception $e) { dbug($e->getMessage()); }
 			}
 		}

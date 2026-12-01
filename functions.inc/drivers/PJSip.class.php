@@ -1590,13 +1590,14 @@ class PJSip extends \FreePBX\modules\Core\Drivers\Sip {
 		} else {
 			$settings['codecs'] = implode(",",array_keys($settings['codec']));
 		}
-		$ins = $this->db->prepare("INSERT INTO `pjsip` (`id`, `keyword`, `data`, `flags`) VALUES ( $trunknum, :keyword, :data, 0 )");
+		$ins = $this->db->prepare("INSERT INTO `pjsip` (`id`, `keyword`, `data`, `flags`) VALUES ( :id, :keyword, :data, 0 )");
 		foreach ($settings as $k => $v) {
 			// Skip this value if we don't care about it.
 			if (in_array($k, $ignore) || is_array($v) || is_null($v))
 				continue;
 
 			// Otherwise, we can insert it.
+			$ins->bindParam(':id', $trunknum);
 			$ins->bindParam(':keyword', $k);
 			$ins->bindParam(':data', $v);
 			$ins->execute();
