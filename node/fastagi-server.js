@@ -28,10 +28,15 @@ const server = net.createServer((sock) => {
 			return;
 		}
 		if(!init) {
-			let s = line.split(":").map((item) => {
-				return item.trim();
-			});
-			settings[s[0]] = s[1];
+			let idx = line.indexOf(":");
+			if (idx <= 0) {
+				return;
+			}
+			let key = line.substring(0,idx).trim();
+			if (!/^agi_[A-Za-z0-9_]+$/.test(key)) {
+				return;
+			}
+			settings[key] = line.substring(idx+1).trim();
 		} else {
 			agi.scriptStdin(line)
 		}
