@@ -1302,3 +1302,30 @@ if ($current_httpbindaddress == '::' || $current_httptlsbindaddress == '::') {
 		\FreePBX::Core()->setConfig('general_notice_bindaddress',true);
 	}
 }
+
+/**
+ * First install of framework 17.0.35 and core 17.0.19 only.
+ * security_restart stays "done" after fwconsole restart and is never set again.
+ */
+$coreObj = \FreePBX::Core();
+if ($coreObj->getConfig('security_restart') !== 'done' && $coreObj->getConfig('security_restart') !== 'yes') {
+	$framework = \FreePBX::Modules()->getInfo('framework');
+	$coreMod = \FreePBX::Modules()->getInfo('core');
+	$frameworkVersion = $framework['framework']['version'] ?? '';
+	$coreVersion = $coreMod['core']['version'] ?? '';
+	if (version_compare($frameworkVersion, '17.0.35', '>=') && version_compare($coreVersion, '17.0.19', '>=')) {
+		needreload();
+		$coreObj->setConfig('security_restart', 'yes');
+		if (!\FreePBX::Notifications()->exists('core', 'AST_RESTART')) {
+			\FreePBX::Notifications()->add_security(
+				'core',
+				'AST_RESTART',
+				_('Security release (CVSS 9.8), restart required'),
+				_('Framework 17.0.35 and Core 17.0.19 are a security release (CVSS 9.8). Restart Asterisk for this release to take effect. From the Linux CLI, run fwconsole restart.'),
+				'',
+				false,
+				false
+			);
+		}
+	}
+}
