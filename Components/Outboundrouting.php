@@ -310,7 +310,9 @@ class Outboundrouting extends ComponentBase{
 
 	public function setOutboundRouteEmail($route_id, $emailfrom, $emailto, $emailsubject, $emailbody, $delete = false) {
 		if ($delete) {
-			sql('DELETE FROM `outbound_route_email` WHERE `route_id`='.q($route_id));
+			$sql = "DELETE FROM `outbound_route_email` WHERE `route_id`=?";
+			$sth = $this->Database->prepare($sql);
+			$sth->execute([$route_id]);
 		}
 
 		$emailfrom = trim($emailfrom);

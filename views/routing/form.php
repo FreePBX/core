@@ -10,6 +10,7 @@ $request = $_REQUEST;
 $display = $request['display']?$request['display']:'routing';
 $extdisplay = (isset($request['id']))?$request['id']:'';
 $dpt_title_class = 'dpt-title';
+$optionalelems = "";
 
 if(!empty($request['id'])){
 	$formAction = 'editroute';
