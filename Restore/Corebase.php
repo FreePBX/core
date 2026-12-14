@@ -2,7 +2,7 @@
 namespace FreePBX\modules\Core\Restore;
 
 class Corebase {
-	protected $className = '';
+	public $className = '';
 	protected $FreePBX = null;
 	protected $transaction = null;
 
