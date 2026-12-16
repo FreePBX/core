@@ -950,7 +950,7 @@ class dialparties{
 		$c = 'dialparties-setheader'; // Context
 		$ext->add($c, 's', '', new \ext_setvar('HKEY','${CUT(SIPADDHEADER,:,1)}'));
 		$ext->add($c, 's', '', new \ext_setvar('HVAL','${CUT(SIPADDHEADER,:,2)}'));
-		$ext->add($c, 's', '', new \ext_setvar('HASH(__SIPHEADERS,${HKEY})','${HVAL}'));
+		$ext->add($c, 's', '', new \ext_gosub('1', 's', 'func-set-sipheader', '${HKEY},${HVAL}'));
 		$ext->add($c, 's', '', new \ext_return());
 	}
 
@@ -959,7 +959,7 @@ class dialparties{
 		$ext->add($c, 's', '', new \ext_noop('Setting Alert-Info:  ${HASH(dialparties,ALERTINFO)}'));
 		$ext->add($c, 's', '', new \ext_noop('RVOL ${RVOL} applied per destination in macro-dial'));
 		$ext->add($c, 's', '', new \ext_setvar('ALERTINFO','${ALERTINFO}'));
-		$ext->add($c, 's', '', new \ext_setvar('HASH(__SIPHEADERS,Alert-Info)','${ALERTINFO}'));
+		$ext->add($c, 's', '', new \ext_gosub('1', 's', 'func-set-sipheader', 'Alert-Info,${ALERTINFO}'));
 		$ext->add($c, 's', '', new \ext_return());
 	}
 
