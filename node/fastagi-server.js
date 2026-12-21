@@ -13,6 +13,15 @@ const server = net.createServer((sock) => {
 	let port = sock.remotePort;
 	console.log(`[${port}] Asterisk connection opened`);
 
+	const cleanup = () => {
+		if (agi) {
+			if (!agi.exited) {
+				agi.kill();
+			}
+			agi = null;
+		}
+	};
+
 	carrier.carry(sock, function(line) {
 		if(!line.length) { //line is blank (technically two newlines)
 			init = true;
@@ -20,11 +29,16 @@ const server = net.createServer((sock) => {
 			settings.agi_port = port;
 			agi = new AGI(settings);
 			agi.on('exit',(code, signal) => {
-				sock.end();
-			})
+				if (!sock.destroyed) {
+					sock.end();
+				}
+			});
 			agi.on('data',(data) => {
-				sock.write(data.toString('utf8'));
-			})
+				if (!sock.destroyed && sock.writable) {
+					sock.write(data.toString('utf8'));
+				}
+			});
+			agi.launch();
 			return;
 		}
 		if(!init) {
@@ -37,17 +51,17 @@ const server = net.createServer((sock) => {
 				return;
 			}
 			settings[key] = line.substring(idx+1).trim();
-		} else {
-			agi.scriptStdin(line)
+		} else if (agi) {
+			agi.scriptStdin(line);
 		}
 	});
 	sock.on('close', () => {
-		agi = null
-		delete(agi)
+		cleanup();
 		console.log(`[${port}] Asterisk connection closed`);
 	});
 	sock.on('error', (err) => {
 		console.log(`[${port}] Asterisk connection error: ${err.message}`);
+		cleanup();
 	});
 });
 
